@@ -24,6 +24,43 @@ const duelState = {
     sgf: 'all',
     limit: '100'
 };
+let sgfViewerPlayer = null;
+
+function normalizeSgfContent(value) {
+    if (!value || typeof value !== 'string') {
+        return '';
+    }
+
+    const trimmed = value.trim();
+    if (!trimmed) {
+        return '';
+    }
+
+    if (trimmed.startsWith('(;')) {
+        return trimmed;
+    }
+
+    if (/^\d+(?:\s+\d+)+$/.test(trimmed)) {
+        try {
+            const bytes = trimmed
+                .split(/\s+/)
+                .map((part) => Number(part))
+                .filter((part) => Number.isInteger(part) && part >= 0 && part <= 255);
+
+            if (bytes.length) {
+                if (window.TextDecoder) {
+                    return new TextDecoder('utf-8').decode(new Uint8Array(bytes));
+                }
+
+                return String.fromCharCode(...bytes);
+            }
+        } catch (error) {
+            console.warn('SGF decode fallback failed:', error);
+        }
+    }
+
+    return trimmed;
+}
 
 function formatPercent(value) {
     return `${value.toFixed(1).replace('.', ',')} %`;
@@ -204,6 +241,92 @@ function setupDuelControls() {
     });
 }
 
+function setupSgfViewer() {
+    const modal = document.getElementById('sgf-viewer-modal');
+    const closeButton = document.getElementById('sgf-viewer-close');
+    const backdrop = modal.querySelector('[data-sgf-close]');
+
+    closeButton.addEventListener('click', closeSgfViewer);
+    backdrop.addEventListener('click', closeSgfViewer);
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !modal.hidden) {
+            closeSgfViewer();
+        }
+    });
+}
+
+function closeSgfViewer() {
+    const modal = document.getElementById('sgf-viewer-modal');
+    const host = document.getElementById('sgf-viewer-player');
+    const status = document.getElementById('sgf-viewer-status');
+
+    modal.hidden = true;
+    document.body.classList.remove('modal-open');
+    host.innerHTML = '<p class="sgf-viewer-fallback">Vyberte partii v tabulce duelů.</p>';
+    status.textContent = '';
+    sgfViewerPlayer = null;
+}
+
+function openSgfViewer(duel) {
+    const modal = document.getElementById('sgf-viewer-modal');
+    const title = document.getElementById('sgf-viewer-title');
+    const meta = document.getElementById('sgf-viewer-meta');
+    const status = document.getElementById('sgf-viewer-status');
+    const host = document.getElementById('sgf-viewer-player');
+    const externalLink = document.getElementById('sgf-viewer-external');
+    const sgfText = normalizeSgfContent(duel.sgfContent);
+
+    if (sgfText && duel.sgfContent !== sgfText) {
+        duel.sgfContent = sgfText;
+    }
+
+    title.textContent = `${duel.blackPlayer || duel.homePlayer} vs ${duel.whitePlayer || duel.awayPlayer}`;
+    meta.textContent = `${duel.roundLabel || `${duel.round}. kolo`} • ${duel.league} • deska #${duel.board} • ${duel.result}`;
+    status.textContent = sgfText
+        ? `${duel.teamA} – ${duel.teamB}`
+        : 'Interaktivní SGF není v lokální cache, ale můžete otevřít zdrojový odkaz.';
+
+    if (duel.sgf || duel.archiveUrl) {
+        externalLink.hidden = false;
+        externalLink.href = duel.sgf || duel.archiveUrl;
+        externalLink.textContent = duel.sgf ? 'Otevřít SGF ↗' : 'Otevřít archiv ↗';
+    } else {
+        externalLink.hidden = true;
+        externalLink.removeAttribute('href');
+    }
+
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+
+    if (!sgfText || !window.WGo || !window.WGo.BasicPlayer) {
+        host.innerHTML = '<p class="sgf-viewer-fallback">Tuto partii zatím nelze vykreslit přímo v přehrávači. Použijte odkaz vpravo nahoře.</p>';
+        return;
+    }
+
+    host.innerHTML = '';
+    requestAnimationFrame(() => {
+        try {
+            sgfViewerPlayer = new window.WGo.BasicPlayer(host, {
+                sgf: sgfText,
+                enableWheel: true,
+                enableKeys: true,
+                lockScroll: false,
+                markLastMove: true,
+                formatMoves: true,
+                formatNicks: true,
+                board: {
+                    background: '#d8b07a',
+                    lineWidth: 1.2
+                }
+            });
+        } catch (error) {
+            console.error('SGF viewer failed to initialize:', error);
+            host.innerHTML = '<p class="sgf-viewer-fallback">SGF viewer se nepodařilo načíst. Zkuste externí odkaz.</p>';
+        }
+    });
+}
+
 function getSummaryCards(data) {
     const allTeams = data.standings.flatMap((league) =>
         league.teams.map((team) => ({ ...team, league: league.league }))
@@ -354,17 +477,27 @@ function renderDuels() {
 
         const sgfCell = document.createElement('td');
         sgfCell.dataset.label = 'SGF';
-        if (duel.sgf) {
-            const link = document.createElement('a');
-            link.className = 'sgf-link';
-            link.href = duel.sgf;
-            link.target = '_blank';
-            link.rel = 'noreferrer';
-            link.textContent = 'SGF';
-            sgfCell.appendChild(link);
+        if (duel.sgf || duel.sgfContent) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'sgf-link';
+            button.textContent = 'Přehrát';
+            button.addEventListener('click', () => openSgfViewer(duel));
+            sgfCell.appendChild(button);
+
+            if (duel.sgf) {
+                const external = document.createElement('a');
+                external.className = 'sgf-external-link';
+                external.href = duel.sgf;
+                external.target = '_blank';
+                external.rel = 'noreferrer';
+                external.title = 'Otevřít SGF v novém okně';
+                external.textContent = '↗';
+                sgfCell.appendChild(external);
+            }
         } else if (duel.archiveUrl) {
             const link = document.createElement('a');
-            link.className = 'sgf-link';
+            link.className = 'sgf-link sgf-link-secondary';
             link.href = duel.archiveUrl;
             link.target = '_blank';
             link.rel = 'noreferrer';
@@ -522,6 +655,7 @@ function initPage() {
     setupSectionTabs();
     setupPlayerControls();
     setupDuelControls();
+    setupSgfViewer();
     renderPlayers();
     renderDuels();
     renderLeagueTables(leagueData);

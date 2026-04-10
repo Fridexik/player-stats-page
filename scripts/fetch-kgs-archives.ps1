@@ -177,6 +177,40 @@ function Test-SgfUrl {
     return $script:SgfUrlCache[$Url]
 }
 
+function Get-SgfContent {
+    param([string]$Url)
+
+    if ([string]::IsNullOrWhiteSpace($Url)) {
+        return $null
+    }
+
+    if ($script:SgfContentCache.ContainsKey($Url)) {
+        return $script:SgfContentCache[$Url]
+    }
+
+    try {
+        $webClient = New-Object System.Net.WebClient
+        try {
+            $bytes = $webClient.DownloadData($Url)
+        }
+        finally {
+            $webClient.Dispose()
+        }
+
+        if ($bytes -and $bytes.Length -gt 0) {
+            $script:SgfContentCache[$Url] = [System.Text.Encoding]::UTF8.GetString($bytes)
+        }
+        else {
+            $script:SgfContentCache[$Url] = $null
+        }
+    }
+    catch {
+        $script:SgfContentCache[$Url] = $null
+    }
+
+    return $script:SgfContentCache[$Url]
+}
+
 function Normalize-KgsText {
     param([string]$Text)
 
@@ -446,6 +480,7 @@ if (-not (Test-Path $DuelsPath)) {
 
 $script:ArchiveCache = @{}
 $script:SgfUrlCache = @{}
+$script:SgfContentCache = @{}
 
 $raw = Get-Content -Path $DuelsPath -Raw -Encoding UTF8
 $json = $raw -replace '^\s*window\.DUELS_DATA\s*=\s*', '' -replace ';\s*$', ''
@@ -475,6 +510,7 @@ foreach ($duel in $duels) {
 
     $duel | Add-Member -NotePropertyName kgsBlack -NotePropertyValue $blackNick -Force
     $duel | Add-Member -NotePropertyName kgsWhite -NotePropertyValue $whiteNick -Force
+    $duel | Add-Member -NotePropertyName sgfContent -NotePropertyValue $null -Force
 
     $fallbackOwner = if ($blackNick) { $blackNick } elseif ($whiteNick) { $whiteNick } else { $null }
     if ($fallbackOwner -and $dateKey) {
@@ -505,6 +541,10 @@ foreach ($duel in $duels) {
     $duel | Add-Member -NotePropertyName archiveUrl -NotePropertyValue $match.archiveUrl -Force
     $duel | Add-Member -NotePropertyName archiveResult -NotePropertyValue $match.result -Force
     $duel | Add-Member -NotePropertyName matchType -NotePropertyValue $match.matchType -Force
+
+    if ($match.sgf) {
+        $duel | Add-Member -NotePropertyName sgfContent -NotePropertyValue (Get-SgfContent $match.sgf) -Force
+    }
 
     if ($match.matchType -eq 'archive-heuristic') {
         $heuristicMatches++
