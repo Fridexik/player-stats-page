@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Česká liga družstev 2025/2026 | Statistiky</title>
+    <meta name="description" content="Statický přehled tabulek, výsledků a individuálních statistik České ligy družstev ve hře go.">
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <div class="page-shell">
+        <header class="hero">
+            <p class="eyebrow">GO • ČESKÁ LIGA DRUŽSTEV 2025/2026</p>
+            <h1>Tabulky, výsledky a hráčské statistiky</h1>
+            <p class="lead">
+                Přehled inspirovaný Gowebem, vyplněný podle zveřejněných tabulek a výsledků kol.
+                Důraz je na celkové pořadí družstev i zajímavosti typu nejvíce odehraných partií nebo nejlepší úspěšnost.
+            </p>
+
+            <div class="hero-pills">
+                <span>📅 Stav k <strong id="snapshot-date">10. 4. 2026</strong></span>
+                <span>🪨 4 desky v zápase</span>
+                <span>🏆 Výhra = 2 body</span>
+            </div>
+        </header>
+
+        <main>
+            <section class="info-box">
+                <div>
+                    <h2>Jak se liga hodnotí</h2>
+                    <ul id="rules-list" class="rule-list"></ul>
+                </div>
+                <div>
+                    <h2>Zdroj dat</h2>
+                    <p>
+                        Statický snapshot z veřejně dostupných stránek Gowebu:
+                        <a href="https://goweb.cz/ceskaliga/" target="_blank" rel="noreferrer">pravidla ligy</a>,
+                        <a href="https://goweb.cz/kalendar-a-losovani/" target="_blank" rel="noreferrer">kalendář a los</a>,
+                        <a href="https://goweb.cz/ceska-liga-tabulky/" target="_blank" rel="noreferrer">aktuální tabulky</a>.
+                    </p>
+                    <p id="coverage-note" class="muted"></p>
+                </div>
+            </section>
+
+            <section>
+                <div class="section-heading">
+                    <h2>Rychlý přehled</h2>
+                    <p>Nejdůležitější čísla sezóny v jednom řádku.</p>
+                </div>
+                <div id="summary-cards" class="card-grid"></div>
+            </section>
+
+            <section>
+                <div class="section-heading">
+                    <h2>Individuální statistiky hráčů a duelů</h2>
+                    <p id="players-note">Kompletní přehled všech hráčů a samostatná záložka duelů podle zveřejněných výsledků jednotlivých desek.</p>
+                </div>
+
+                <div class="section-tabs" role="tablist" aria-label="Přepínač statistik">
+                    <button class="tab-btn active" type="button" data-tab-target="players-panel" aria-selected="true">Hráči</button>
+                    <button class="tab-btn" type="button" data-tab-target="duels-panel" aria-selected="false">Duely + SGF</button>
+                </div>
+
+                <div id="players-panel" class="tab-panel is-active">
+                    <div class="table-toolbar" aria-label="Ovládání tabulky hráčů">
+                        <label class="control-field">
+                            <span>Hledat</span>
+                            <input id="player-search" type="search" placeholder="Jméno nebo tým">
+                        </label>
+                        <label class="control-field">
+                            <span>Tým</span>
+                            <select id="team-filter">
+                                <option value="all">Všechny týmy</option>
+                            </select>
+                        </label>
+                        <label class="control-field">
+                            <span>Minimum partií</span>
+                            <select id="min-games-filter">
+                                <option value="0">Vše</option>
+                                <option value="2">2+</option>
+                                <option value="3">3+</option>
+                                <option value="5">5+</option>
+                            </select>
+                        </label>
+                        <label class="control-field">
+                            <span>Řazení</span>
+                            <select id="player-sort">
+                                <option value="wins-desc" selected>Výhry ↓</option>
+                                <option value="plays-desc">Partie ↓</option>
+                                <option value="rate-desc">Úspěšnost ↓</option>
+                                <option value="name-asc">Jméno A–Z</option>
+                            </select>
+                        </label>
+                        <label class="control-field">
+                            <span>Zobrazit</span>
+                            <select id="player-limit">
+                                <option value="25">25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                                <option value="all" selected>Vše</option>
+                            </select>
+                        </label>
+                    </div>
+
+                    <p id="players-summary" class="players-summary muted"></p>
+
+                    <div class="table-card">
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Hráč</th>
+                                        <th>Tým</th>
+                                        <th>Partie</th>
+                                        <th>Výhry</th>
+                                        <th>Prohry</th>
+                                        <th>Úspěšnost</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="players-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="duels-panel" class="tab-panel" hidden>
+                    <div class="table-toolbar" aria-label="Ovládání tabulky duelů">
+                        <label class="control-field">
+                            <span>Hledat duel</span>
+                            <input id="duel-search" type="search" placeholder="Hráč, tým nebo výsledek">
+                        </label>
+                        <label class="control-field">
+                            <span>Kolo</span>
+                            <select id="duel-round-filter">
+                                <option value="all">Všechna kola</option>
+                            </select>
+                        </label>
+                        <label class="control-field">
+                            <span>Liga</span>
+                            <select id="duel-league-filter">
+                                <option value="all">Všechny ligy</option>
+                            </select>
+                        </label>
+                        <label class="control-field">
+                            <span>SGF</span>
+                            <select id="duel-sgf-filter">
+                                <option value="all">Vše</option>
+                                <option value="with-sgf">Jen s odkazem</option>
+                                <option value="without-sgf">Bez odkazu</option>
+                            </select>
+                        </label>
+                        <label class="control-field">
+                            <span>Zobrazit</span>
+                            <select id="duel-limit">
+                                <option value="25">25</option>
+                                <option value="50">50</option>
+                                <option value="100" selected>100</option>
+                                <option value="all">Vše</option>
+                            </select>
+                        </label>
+                    </div>
+
+                    <p id="duels-summary" class="players-summary muted"></p>
+
+                    <div class="table-card">
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Kolo</th>
+                                        <th>Liga</th>
+                                        <th>Deska</th>
+                                        <th>Černý</th>
+                                        <th>Bílý</th>
+                                        <th>Zápas</th>
+                                        <th>Výsledek</th>
+                                        <th>SGF</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="duels-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section>
+                <div class="section-heading">
+                    <h2>Tabulky lig</h2>
+                    <p>Pořadí družstev podle oficiálních kritérií: match-points, board-points a výhry na jednotlivých deskách.</p>
+                </div>
+                <div id="league-tables" class="league-grid"></div>
+            </section>
+
+            <section>
+                <div class="section-heading">
+                    <h2>Výsledky po kolech</h2>
+                    <p>Souhrn týmových výsledků z publikovaných kol 1–7.</p>
+                </div>
+                <div id="rounds-list" class="rounds-list"></div>
+            </section>
+        </main>
+    </div>
+
+    <script src="data/leagueData.js"></script>
+    <script src="data/allPlayers.js"></script>
+    <script src="data/duelsData.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
