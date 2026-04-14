@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Česká liga družstev 2025/2026 | Statistiky</title>
+    <title>Česká liga družstev | Statistiky</title>
     <meta name="description" content="Statický přehled tabulek, výsledků a individuálních statistik České ligy družstev ve hře go.">
     <link rel="stylesheet" href="https://wgo.waltheri.net/wgo/wgo.player.css">
     <link rel="stylesheet" href="css/styles.css">
@@ -11,7 +11,7 @@
 <body>
     <div class="page-shell">
         <header class="hero">
-            <p class="eyebrow">GO • ČESKÁ LIGA DRUŽSTEV 2025/2026</p>
+            <p id="hero-season-tag" class="eyebrow">GO • ČESKÁ LIGA DRUŽSTEV</p>
             <h1>Tabulky, výsledky a hráčské statistiky</h1>
             <p class="lead">
                 Přehled inspirovaný Gowebem, vyplněný podle zveřejněných tabulek a výsledků kol.
@@ -23,6 +23,8 @@
                 <span>🪨 4 desky v zápase</span>
                 <span>🏆 Výhra = 2 body</span>
             </div>
+
+            <div id="season-tabs" class="season-tabs" role="tablist" aria-label="Výběr sezóny"></div>
         </header>
 
         <main>
@@ -49,6 +51,14 @@
                     <p>Nejdůležitější čísla sezóny v jednom řádku.</p>
                 </div>
                 <div id="summary-cards" class="card-grid"></div>
+            </section>
+
+            <section>
+                <div class="section-heading">
+                    <h2>Celkový přehled</h2>
+                    <p>Souhrn napříč všemi načtenými sezónami a hráči.</p>
+                </div>
+                <div id="overall-summary-cards" class="card-grid"></div>
             </section>
 
             <section>
@@ -104,6 +114,32 @@
                     </div>
 
                     <p id="players-summary" class="players-summary muted"></p>
+
+                    <article id="player-profile-card" class="player-profile" hidden>
+                        <div class="player-profile-head">
+                            <div>
+                                <p class="eyebrow">PROFIL HRÁČE</p>
+                                <h3 id="player-profile-title">Statistiky hráče</h3>
+                                <p id="player-profile-summary" class="muted"></p>
+                            </div>
+                            <button id="player-profile-close" class="player-profile-close" type="button">Zavřít</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Sezóna</th>
+                                        <th>Tým</th>
+                                        <th>Partie</th>
+                                        <th>Výhry</th>
+                                        <th>Prohry</th>
+                                        <th>Úspěšnost</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="player-profile-body"></tbody>
+                            </table>
+                        </div>
+                    </article>
 
                     <div class="table-card">
                         <div class="table-wrap">
@@ -225,9 +261,67 @@
         </section>
     </div>
 
+    <div id="player-detail-modal" class="sgf-modal" hidden>
+        <div class="sgf-modal-backdrop" data-player-close></div>
+        <section class="sgf-modal-dialog player-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="player-detail-title">
+            <div class="sgf-modal-header">
+                <div>
+                    <p class="eyebrow">PROFIL HRÁČE</p>
+                    <h3 id="player-detail-title">Detail hráče</h3>
+                    <p id="player-detail-summary" class="muted"></p>
+                </div>
+                <div class="sgf-modal-actions">
+                    <button id="player-detail-close" class="sgf-close" type="button" aria-label="Zavřít detail hráče">×</button>
+                </div>
+            </div>
+            <div class="player-detail-grid">
+                <section class="player-detail-section">
+                    <h4>Souhrn sezón</h4>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Sezóna</th>
+                                    <th>Tým</th>
+                                    <th>Partie</th>
+                                    <th>Výhry</th>
+                                    <th>Prohry</th>
+                                    <th>Úspěšnost</th>
+                                </tr>
+                            </thead>
+                            <tbody id="player-detail-seasons-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="player-detail-section">
+                    <h4>Partie v aktivní sezóně</h4>
+                    <p id="player-detail-games-summary" class="players-summary muted"></p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Kolo</th>
+                                    <th>Liga</th>
+                                    <th>Deska</th>
+                                    <th>Soupeř</th>
+                                    <th>Barva</th>
+                                    <th>Výsledek</th>
+                                    <th>SGF</th>
+                                </tr>
+                            </thead>
+                            <tbody id="player-detail-games-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </section>
+    </div>
+
     <script src="data/leagueData.js"></script>
     <script src="data/allPlayers.js"></script>
     <script src="data/duelsData.js"></script>
+    <script src="data/seasonsData.js"></script>
     <script src="https://wgo.waltheri.net/wgo/wgo.min.js"></script>
     <script src="https://wgo.waltheri.net/wgo/wgo.player.min.js"></script>
     <script src="js/app.js"></script>

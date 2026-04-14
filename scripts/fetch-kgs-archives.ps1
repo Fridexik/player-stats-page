@@ -1,5 +1,7 @@
 param(
-    [string]$DuelsPath = (Join-Path $PSScriptRoot '..\src\data\duelsData.js')
+    [string]$DuelsPath = (Join-Path $PSScriptRoot '..\src\data\duelsData.js'),
+    [string]$SeasonsPath = (Join-Path $PSScriptRoot '..\src\data\seasonsData.js'),
+    [switch]$FastArchiveOnly
 )
 
 Set-StrictMode -Version Latest
@@ -10,6 +12,11 @@ $script:KnownSgfOverrides = @{
     '2025-10-08|matous|fridex' = 'https://files.gokgs.com/games/2025/10/8/Matous-Fridex.sgf'
     '2026-03-04|fridex|grdddj' = 'https://files.gokgs.com/games/2026/3/4/grdddj-Fridex.sgf'
     '2026-03-04|grdddj|fridex' = 'https://files.gokgs.com/games/2026/3/4/grdddj-Fridex.sgf'
+}
+
+$script:RequestHeaders = @{
+    'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0 Safari/537.36'
+    'Accept' = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
 }
 
 function Get-KgsNick {
@@ -109,7 +116,7 @@ function Get-ArchiveEntries {
     $archiveUrl = 'https://www.gokgs.com/gameArchives.jsp?user={0}&year={1}&month={2}' -f [uri]::EscapeDataString($User), $Year, $Month
 
     try {
-        $html = (Invoke-WebRequest $archiveUrl -UseBasicParsing).Content
+        $html = (Invoke-WebRequest $archiveUrl -UseBasicParsing -Headers $script:RequestHeaders -TimeoutSec 12).Content
     }
     catch {
         Write-Warning ("Could not load KGS archive page for {0} {1:D4}-{2:D2}: {3}" -f $User, $Year, $Month, $_.Exception.Message)
@@ -167,7 +174,7 @@ function Test-SgfUrl {
     }
 
     try {
-        Invoke-WebRequest -Uri $Url -Method Head -UseBasicParsing | Out-Null
+        Invoke-WebRequest -Uri $Url -Method Head -UseBasicParsing -Headers $script:RequestHeaders -TimeoutSec 8 | Out-Null
         $script:SgfUrlCache[$Url] = $true
     }
     catch {
@@ -189,16 +196,10 @@ function Get-SgfContent {
     }
 
     try {
-        $webClient = New-Object System.Net.WebClient
-        try {
-            $bytes = $webClient.DownloadData($Url)
-        }
-        finally {
-            $webClient.Dispose()
-        }
+        $content = (Invoke-WebRequest -Uri $Url -UseBasicParsing -Headers $script:RequestHeaders -TimeoutSec 15).Content
 
-        if ($bytes -and $bytes.Length -gt 0) {
-            $script:SgfContentCache[$Url] = [System.Text.Encoding]::UTF8.GetString($bytes)
+        if (-not [string]::IsNullOrWhiteSpace($content)) {
+            $script:SgfContentCache[$Url] = $content
         }
         else {
             $script:SgfContentCache[$Url] = $null
@@ -354,7 +355,8 @@ function Get-BestArchiveMatch {
         [object]$Duel,
         [string]$DateKey,
         [string]$BlackNick,
-        [string]$WhiteNick
+        [string]$WhiteNick,
+        [switch]$SkipDirectProbe
     )
 
     $year = [int]$DateKey.Substring(0, 4)
@@ -368,7 +370,7 @@ function Get-BestArchiveMatch {
         $null
     }
 
-    if ($BlackNick -and $WhiteNick) {
+    if (-not $SkipDirectProbe -and $BlackNick -and $WhiteNick) {
         $overrideKey = '{0}|{1}|{2}' -f $DateKey, (Normalize-KgsText $BlackNick), (Normalize-KgsText $WhiteNick)
         if ($script:KnownSgfOverrides.ContainsKey($overrideKey)) {
             $overrideUrl = $script:KnownSgfOverrides[$overrideKey]
@@ -474,6 +476,93 @@ function Get-BestArchiveMatch {
     return $null
 }
 
+function Update-DuelArchiveData {
+    param(
+        [object[]]$Duels,
+        [string]$Label = 'dataset',
+        [switch]$SkipRemoteLookup,
+        [switch]$SkipDirectProbe
+    )
+
+    $matchedArchives = 0
+    $matchedSgf = 0
+    $missingNick = 0
+    $heuristicMatches = 0
+
+    foreach ($duel in $Duels) {
+        if ($duel.sgf -and $duel.sgfContent) {
+            $matchedArchives++
+            $matchedSgf++
+            continue
+        }
+
+        $dateKey = Convert-CzechDateToKey $duel.date
+        $blackSource = if ($duel.blackPlayer) { $duel.blackPlayer } else { $duel.homePlayer }
+        $whiteSource = if ($duel.whitePlayer) { $duel.whitePlayer } else { $duel.awayPlayer }
+        $blackNick = Get-KgsNick $blackSource
+        $whiteNick = Get-KgsNick $whiteSource
+
+        $duel | Add-Member -NotePropertyName kgsBlack -NotePropertyValue $blackNick -Force
+        $duel | Add-Member -NotePropertyName kgsWhite -NotePropertyValue $whiteNick -Force
+        $duel | Add-Member -NotePropertyName sgfContent -NotePropertyValue $duel.sgfContent -Force
+
+        $fallbackOwner = if ($blackNick) { $blackNick } elseif ($whiteNick) { $whiteNick } else { $null }
+        if ($fallbackOwner -and $dateKey) {
+            $year = [int]$dateKey.Substring(0, 4)
+            $month = [int]$dateKey.Substring(5, 2)
+            $fallbackArchiveUrl = 'https://www.gokgs.com/gameArchives.jsp?user={0}&year={1}&month={2}' -f [uri]::EscapeDataString($fallbackOwner), $year, $month
+            $duel | Add-Member -NotePropertyName archiveUrl -NotePropertyValue $fallbackArchiveUrl -Force
+            $duel | Add-Member -NotePropertyName matchType -NotePropertyValue 'archive-only' -Force
+        }
+
+        if (-not $dateKey) {
+            $missingNick++
+            continue
+        }
+
+        if (-not $blackNick -and -not $whiteNick) {
+            $missingNick++
+            continue
+        }
+
+        if ($SkipRemoteLookup) {
+            continue
+        }
+
+        $match = Get-BestArchiveMatch -Duel $duel -DateKey $dateKey -BlackNick $blackNick -WhiteNick $whiteNick -SkipDirectProbe:$SkipDirectProbe
+        if ($null -eq $match) {
+            continue
+        }
+
+        $matchedArchives++
+        $duel.sgf = $match.sgf
+        $duel | Add-Member -NotePropertyName archiveUrl -NotePropertyValue $match.archiveUrl -Force
+        $duel | Add-Member -NotePropertyName archiveResult -NotePropertyValue $match.result -Force
+        $duel | Add-Member -NotePropertyName matchType -NotePropertyValue $match.matchType -Force
+
+        if ($match.sgf) {
+            $duel | Add-Member -NotePropertyName sgfContent -NotePropertyValue (Get-SgfContent $match.sgf) -Force
+        }
+
+        if ($match.matchType -eq 'archive-heuristic') {
+            $heuristicMatches++
+        }
+
+        if ($match.sgf) {
+            $matchedSgf++
+        }
+    }
+
+    return [pscustomobject]@{
+        Label = $Label
+        DuelsProcessed = $Duels.Count
+        ArchiveMatches = $matchedArchives
+        DirectSgfLinks = $matchedSgf
+        HeuristicPageMatches = $heuristicMatches
+        MissingKgsNickInfo = $missingNick
+    }
+}
+
 if (-not (Test-Path $DuelsPath)) {
     throw "Duels file not found: $DuelsPath"
 }
@@ -481,6 +570,8 @@ if (-not (Test-Path $DuelsPath)) {
 $script:ArchiveCache = @{}
 $script:SgfUrlCache = @{}
 $script:SgfContentCache = @{}
+
+$results = New-Object System.Collections.Generic.List[object]
 
 $raw = Get-Content -Path $DuelsPath -Raw -Encoding UTF8
 $json = $raw -replace '^\s*window\.DUELS_DATA\s*=\s*', '' -replace ';\s*$', ''
@@ -496,73 +587,54 @@ else {
     $duels = @($parsed)
 }
 
-$matchedArchives = 0
-$matchedSgf = 0
-$missingNick = 0
-$heuristicMatches = 0
-
-foreach ($duel in $duels) {
-    $dateKey = Convert-CzechDateToKey $duel.date
-    $blackSource = if ($duel.blackPlayer) { $duel.blackPlayer } else { $duel.homePlayer }
-    $whiteSource = if ($duel.whitePlayer) { $duel.whitePlayer } else { $duel.awayPlayer }
-    $blackNick = Get-KgsNick $blackSource
-    $whiteNick = Get-KgsNick $whiteSource
-
-    $duel | Add-Member -NotePropertyName kgsBlack -NotePropertyValue $blackNick -Force
-    $duel | Add-Member -NotePropertyName kgsWhite -NotePropertyValue $whiteNick -Force
-    $duel | Add-Member -NotePropertyName sgfContent -NotePropertyValue $null -Force
-
-    $fallbackOwner = if ($blackNick) { $blackNick } elseif ($whiteNick) { $whiteNick } else { $null }
-    if ($fallbackOwner -and $dateKey) {
-        $year = [int]$dateKey.Substring(0, 4)
-        $month = [int]$dateKey.Substring(5, 2)
-        $fallbackArchiveUrl = 'https://www.gokgs.com/gameArchives.jsp?user={0}&year={1}&month={2}' -f [uri]::EscapeDataString($fallbackOwner), $year, $month
-        $duel | Add-Member -NotePropertyName archiveUrl -NotePropertyValue $fallbackArchiveUrl -Force
-        $duel | Add-Member -NotePropertyName matchType -NotePropertyValue 'archive-only' -Force
-    }
-
-    if (-not $dateKey) {
-        $missingNick++
-        continue
-    }
-
-    if (-not $blackNick -and -not $whiteNick) {
-        $missingNick++
-        continue
-    }
-
-    $match = Get-BestArchiveMatch -Duel $duel -DateKey $dateKey -BlackNick $blackNick -WhiteNick $whiteNick
-    if ($null -eq $match) {
-        continue
-    }
-
-    $matchedArchives++
-    $duel.sgf = $match.sgf
-    $duel | Add-Member -NotePropertyName archiveUrl -NotePropertyValue $match.archiveUrl -Force
-    $duel | Add-Member -NotePropertyName archiveResult -NotePropertyValue $match.result -Force
-    $duel | Add-Member -NotePropertyName matchType -NotePropertyValue $match.matchType -Force
-
-    if ($match.sgf) {
-        $duel | Add-Member -NotePropertyName sgfContent -NotePropertyValue (Get-SgfContent $match.sgf) -Force
-    }
-
-    if ($match.matchType -eq 'archive-heuristic') {
-        $heuristicMatches++
-    }
-
-    if ($match.sgf) {
-        $matchedSgf++
-    }
-}
-
+$results.Add((Update-DuelArchiveData -Duels $duels -Label '2025/2026 active duels' -SkipRemoteLookup:$FastArchiveOnly)) | Out-Null
 $js = 'window.DUELS_DATA = ' + (ConvertTo-Json -InputObject ([object[]]$duels) -Depth 8) + ';'
 Set-Content -Path $DuelsPath -Value $js -Encoding UTF8
 
+if (Test-Path $SeasonsPath) {
+    $seasonRaw = Get-Content -Path $SeasonsPath -Raw -Encoding UTF8
+    $seasonJson = $seasonRaw -replace '^\s*window\.SEASONS_DATA\s*=\s*', '' -replace ';\s*$', ''
+    $seasonJson = $seasonJson -replace 'window\.LEAGUE_DATA', '"__REF_LEAGUE__"'
+    $seasonJson = $seasonJson -replace 'window\.ALL_PLAYERS', '"__REF_PLAYERS__"'
+    $seasonJson = $seasonJson -replace 'window\.DUELS_DATA', '"__REF_DUELS__"'
+    $seasons = $seasonJson | ConvertFrom-Json
+
+    foreach ($seasonProp in $seasons.PSObject.Properties) {
+        $seasonKey = $seasonProp.Name
+        $seasonData = $seasonProp.Value
+
+        if ($seasonKey -eq '2025-2026') {
+            continue
+        }
+
+        $seasonDuels = @($seasonData.duels)
+        if ($seasonDuels.Count -eq 0) {
+            continue
+        }
+
+        $label = if ($seasonData.label) { $seasonData.label } else { $seasonKey }
+        $results.Add((Update-DuelArchiveData -Duels $seasonDuels -Label $label)) | Out-Null
+
+        foreach ($seasonDuel in $seasonDuels) {
+            $seasonDuel | Add-Member -NotePropertyName sgfContent -NotePropertyValue $null -Force
+        }
+
+        $seasonData.duels = @($seasonDuels)
+    }
+
+    $seasonJs = 'window.SEASONS_DATA = ' + (ConvertTo-Json -InputObject $seasons -Depth 16) + ';'
+    $seasonJs = $seasonJs -replace '"__REF_LEAGUE__"', 'window.LEAGUE_DATA'
+    $seasonJs = $seasonJs -replace '"__REF_PLAYERS__"', 'window.ALL_PLAYERS'
+    $seasonJs = $seasonJs -replace '"__REF_DUELS__"', 'window.DUELS_DATA'
+    Set-Content -Path $SeasonsPath -Value $seasonJs -Encoding UTF8
+}
+
 Write-Host ''
 Write-Host 'KGS archive fetch completed.' -ForegroundColor Green
-Write-Host ('Duels processed      : {0}' -f $duels.Count)
-Write-Host ('Archive matches      : {0}' -f $matchedArchives)
-Write-Host ('Direct SGF links     : {0}' -f $matchedSgf)
-Write-Host ('Heuristic page matches: {0}' -f $heuristicMatches)
-Write-Host ('Missing KGS nick info: {0}' -f $missingNick)
-Write-Host ('Updated file         : {0}' -f (Resolve-Path $DuelsPath))
+foreach ($result in $results) {
+    Write-Host ('[{0}] processed={1}, archiveMatches={2}, sgfLinks={3}, heuristic={4}, missingNick={5}' -f $result.Label, $result.DuelsProcessed, $result.ArchiveMatches, $result.DirectSgfLinks, $result.HeuristicPageMatches, $result.MissingKgsNickInfo)
+}
+Write-Host ('Updated duel file    : {0}' -f (Resolve-Path $DuelsPath))
+if (Test-Path $SeasonsPath) {
+    Write-Host ('Updated seasons file : {0}' -f (Resolve-Path $SeasonsPath))
+}

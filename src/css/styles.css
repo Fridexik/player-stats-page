@@ -123,6 +123,36 @@ a {
     font-size: 0.95rem;
 }
 
+.season-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.season-btn {
+    border: 1px solid rgba(240, 179, 109, 0.22);
+    background: rgba(8, 10, 18, 0.45);
+    color: #f7ddba;
+    padding: 8px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+    transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.season-btn:hover {
+    transform: translateY(-1px);
+    border-color: rgba(240, 179, 109, 0.42);
+}
+
+.season-btn.active {
+    color: #fff9ef;
+    background: linear-gradient(135deg, #d78542 0%, #8f4b2c 100%);
+    border-color: rgba(255, 226, 185, 0.4);
+}
+
 main {
     display: grid;
     gap: 24px;
@@ -294,6 +324,83 @@ main {
 .players-summary {
     margin: 0 0 12px;
     font-size: 0.95rem;
+}
+
+.player-link {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--teal);
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+
+.player-link:hover {
+    text-decoration: underline;
+}
+
+.player-profile {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(16, 14, 24, 0.84);
+    padding: 12px;
+    margin-bottom: 4px;
+}
+
+.player-profile-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.player-profile-head h3 {
+    margin: 0 0 6px;
+    font-family: Georgia, "Times New Roman", serif;
+}
+
+.player-profile-head .eyebrow {
+    margin-bottom: 6px;
+}
+
+.player-profile-close {
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(215, 133, 66, 0.12);
+    color: #ffe0b5;
+    padding: 8px 12px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.player-modal-dialog {
+    width: min(1200px, calc(100vw - 24px));
+}
+
+.player-detail-grid {
+    display: grid;
+    gap: 14px;
+    padding: 12px 16px 16px;
+}
+
+.player-detail-section {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px;
+    background: rgba(16, 14, 24, 0.84);
+}
+
+.player-detail-section h4 {
+    margin: 0 0 10px;
+    color: var(--gold);
+}
+
+.total-row td {
+    font-weight: 700;
+    background: rgba(215, 133, 66, 0.12);
 }
 
 .sgf-link {
